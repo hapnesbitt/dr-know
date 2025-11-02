@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dr. Know</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+<style>
+    body {
+        background: #0a0a0a;
+        color: #00ff00;
+        font-family: 'Courier New', monospace;
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+    .container { max-width: 800px; }
+    .title { text-align: center; font-size: 3rem; margin-bottom: 2rem; text-shadow: 0 0 10px #00ff00; }
+    .question-box {
+        background: #1a1a1a;
+        border: 2px solid #00ff00;
+        color: #00ff00;
+        font-size: 1.2rem;
+        padding: 1rem;
+        margin-bottom: 1rem;
+    }
+    .question-box:focus {
+        background: #1a1a1a;
+        border-color: #00ff00;
+        color: #00ff00;
+        box-shadow: 0 0 20px #00ff00;
+    }
+    .ask-btn {
+        background: #00ff00;
+        color: #0a0a0a;
+        border: none;
+        padding: 1rem 2rem;
+        font-size: 1.2rem;
+        font-weight: bold;
+        width: 100%;
+        transition: all 0.3s;
+    }
+    .ask-btn:hover { background: #00cc00; box-shadow: 0 0 20px #00ff00; }
+    .ask-btn:disabled { background: #003300; color: #006600; }
+    .answer-box {
+        background: #1a1a1a;
+        border: 2px solid #00ff00;
+        padding: 2rem;
+        margin-top: 2rem;
+        font-size: 1.1rem;
+        line-height: 1.6;
+        min-height: 150px;
+        display: none;
+        white-space: pre-wrap;
+    }
+    .answer-box.show { display: block; }
+    .loading { text-align: center; font-size: 1.5rem; animation: pulse 1.5s infinite; }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+    .error { color: #ff0000; text-shadow: 0 0 10px #ff0000; }
+</style>
+</head>
+<body>
+<div class="container">
+    <h1 class="title">DR. KNOW</h1>
+    
+    <textarea class="form-control question-box" id="questionInput" rows="4" placeholder="Ask your question..." autofocus></textarea>
+    <button class="btn ask-btn" id="askButton" onclick="askQuestion()">ASK</button>
+    
+    <div class="answer-box" id="answerBox"></div>
+</div>
+
+<script>
+const API_ENDPOINT = '/api/ask';
+const MODEL = 'mistral:7b-instruct-q4_K_M';
+
+// Robust parser for Python Message object string representation
+function parseAIResponse(raw) {
+    if (!raw) return "No response received.";
+    
+    try {
+        // Match content='...' or content="..." with anything between including newlines
+        let match = raw.match(/content=['"](.+?)['"],?\s*(?:thinking|images|tool_name|\))/s);
+        if (match) {
+            return match[1]
+                .replace(/\\n/g, '\n')  // Convert escaped newlines
+                .replace(/\\'/g, "'")   // Convert escaped quotes
+                .replace(/\\"/g, '"')
+                .trim();
+        }
+        
+        // If no Message format found, return as-is
+        return raw.trim();
+    } catch (err) {
+        console.error("Parse error:", err);
+        return raw;
+    }
+}
+
+async function askQuestion() {
+    const questionInput = document.getElementById('questionInput');
+    const answerBox = document.getElementById('answerBox');
+    const askButton = document.getElementById('askButton');
+    
+    const question = questionInput.value.trim();
+    if (!question) return;
+    
+    askButton.disabled = true;
+    answerBox.className = 'answer-box show';
+    answerBox.innerHTML = '<div class="loading">PROCESSING...</div>';
+    
+    try {
+        const res = await fetch(API_ENDPOINT, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ model: MODEL, prompt: question, stream: false })
+        });
+        
+        if (!res.ok) throw new Error(`HTTP error: ${res.status}`);
+        const data = await res.json();
+
+        let text = parseAIResponse(data.answer || data.error || "No response");
+        
+        answerBox.textContent = text;
+        questionInput.value = '';
+    } catch (err) {
+        answerBox.innerHTML = `<div class="error">ERROR: ${err.message}</div>`;
+    } finally {
+        askButton.disabled = false;
+        questionInput.focus();
+    }
+}
+
+// Submit on Enter (Shift+Enter = newline)
+document.getElementById('questionInput').addEventListener('keydown', function(e) {
+    if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        askQuestion();
+    }
+});
+</script>
+</body>
+</html>
